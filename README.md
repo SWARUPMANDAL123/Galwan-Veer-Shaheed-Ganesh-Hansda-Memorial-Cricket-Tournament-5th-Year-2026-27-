@@ -1,36 +1,66 @@
-This is a [Next.js](https://nextjs.org) project bootstrapped with [`create-next-app`](https://nextjs.org/docs/app/api-reference/cli/create-next-app).
+# Boundary Cricket
 
-## Getting Started
+A responsive cricket tournament platform built with Next.js App Router, TypeScript, Prisma, Neon PostgreSQL, Auth.js credentials, and role-based API authorization.
 
-First, run the development server:
+## Local setup
 
-```bash
-npm run dev
-# or
-yarn dev
-# or
-pnpm dev
-# or
-bun dev
-```
+Requirements: Node.js 20.9 or newer and npm.
 
-Open [http://localhost:3000](http://localhost:3000) with your browser to see the result.
+1. Install packages:
 
-You can start editing the page by modifying `app/page.tsx`. The page auto-updates as you edit the file.
+   ```powershell
+   npm install
+   ```
 
-This project uses [`next/font`](https://nextjs.org/docs/app/building-your-application/optimizing/fonts) to automatically optimize and load [Geist](https://vercel.com/font), a new font family for Vercel.
+2. Copy `.env.example` to `.env` and configure the pooled `DATABASE_URL`, direct `DATABASE_URL_UNPOOLED`, unique `AUTH_SECRET`, `ADMIN_EMAIL`, and `ADMIN_PASSWORD` (at least 12 characters). Neon can link and populate these database settings with `neon init`. The initial administrator is created only by the seed command; there is no hard-coded default account.
 
-## Learn More
+   ```powershell
+   Copy-Item .env.example .env
+   ```
 
-To learn more about Next.js, take a look at the following resources:
+   To generate a secret, run:
 
-- [Next.js Documentation](https://nextjs.org/docs) - learn about Next.js features and API.
-- [Learn Next.js](https://nextjs.org/learn) - an interactive Next.js tutorial.
+   ```powershell
+   node -e "console.log(require('crypto').randomBytes(32).toString('base64'))"
+   ```
 
-You can check out [the Next.js GitHub repository](https://github.com/vercel/next.js) - your feedback and contributions are welcome!
+3. Apply the PostgreSQL migrations and generate the client:
 
-## Deploy on Vercel
+   ```powershell
+   npx prisma migrate deploy
+   npm run db:generate
+   ```
 
-The easiest way to deploy your Next.js app is to use the [Vercel Platform](https://vercel.com/new?utm_medium=default-template&filter=next.js&utm_source=create-next-app&utm_campaign=create-next-app-readme) from the creators of Next.js.
+   For development, run `npm run db:migrate` only against a non-production Neon branch. Run `npm run db:seed` only for a new, empty database; it is not a migration or restore command.
 
-Check out our [Next.js deployment documentation](https://nextjs.org/docs/app/building-your-application/deploying) for more details.
+4. Start the website:
+
+   ```powershell
+   npm run dev
+   ```
+
+   - Public site: `http://localhost:3000`
+   - Admin sign-in: `http://localhost:3000/admin/login`
+
+The former SQLite database remains preserved at `prisma/dev.db`; its schema and migration history are archived under `prisma/sqlite-archive/` and `prisma/migrations-sqlite-legacy/`. The active Prisma schema and migrations target PostgreSQL. Keep `.env`, database backups, and uploaded images out of source control.
+
+## Implemented workflows
+
+- Public tournament and match directories, tournament details, points tables, live scorecards, batting/bowling figures, and ball-by-ball commentary.
+- Admin credentials login, signed eight-hour sessions, password changes that revoke existing sessions, and Super Admin / Tournament Admin / Scorer / Viewer roles.
+- Tournament and team CRUD, player registration and profiles, team rosters, captain/wicketkeeper, playing XI and substitutes.
+- Match scheduling/editing, toss and batting-first details, start/pause/resume/cancel/complete actions, manual ball-by-ball scoring, extras, wickets, undo, delivery correction, innings changes, and scorer assignments.
+- Public live-score refresh (3-second admin polling, 5-second spectator polling), automatic scorecards, points, NRR, manual points adjustments with audit entries.
+- Homepage announcements/news, sponsors, contact details, featured tournaments and featured matches.
+- Image uploads accept JPEG, PNG, GIF or WebP up to 5 MB; uploaded files use generated names and are stored under `uploads/`.
+- Activity history for management and scoring changes; snapshot backup export excludes password hashes.
+
+## Database backups
+
+Run `npm run db:backup` to export tournament, team, player, match, scorecard, standings adjustment, and public content data to a timestamped JSON file under `backups/`. This export omits user rows/password hashes and tournament-admin assignments, and is not a full database restore. Use Neon backups/PITR and separately stored full snapshots for recovery; test restore procedures periodically.
+
+## Deployment notes
+
+- Set the pooled `DATABASE_URL`, direct `DATABASE_URL_UNPOOLED`, and `AUTH_SECRET` as Vercel secrets. Use the pooled URL for runtime and the direct URL for migrations. Use HTTPS and a trusted reverse proxy.
+- Uploaded files are stored on local disk. Production deployments must attach persistent storage shared by web instances, or replace the upload handler with a private object-storage adapter.
+- Apply migrations during deployment with `npx prisma migrate deploy`. Do not run the seed against an existing database; configure reverse-proxy rate limiting for the login endpoint.
