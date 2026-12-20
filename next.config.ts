@@ -11,9 +11,8 @@ const nextConfig: NextConfig = {
     },
   },
 
-  // Images served from Neon Object Storage are proxied through /api/uploads/
-  // so no additional remotePatterns are needed. If you later serve image URLs
-  // directly from the S3 endpoint (without the proxy), add the hostname here.
+  // Legacy Neon images are proxied through /api/uploads/. Team logos uploaded
+  // to Vercel Blob use unoptimized images, so no remotePatterns are needed.
   // images: {
   //   remotePatterns: [
   //     { protocol: "https", hostname: "*.storage.*.neon.tech" },

@@ -1,17 +1,19 @@
 "use client";
 
 import { useRef, useState } from "react";
-import { Upload } from "lucide-react";
+import { Trash2, Upload } from "lucide-react";
 
 export function ImageUpload({
   tournamentId,
   teamId,
   field,
+  hasLogo = false,
   onUploaded,
 }: {
   tournamentId: string;
   teamId?: string;
   field: "logo" | "banner";
+  hasLogo?: boolean;
   onUploaded?: (url: string) => void;
 }) {
   const inputRef = useRef<HTMLInputElement>(null);
@@ -29,8 +31,10 @@ export function ImageUpload({
     else form.set(field === "logo" ? "tournamentLogo" : "tournamentBanner", "true");
     try {
       const response = await fetch("/api/uploads", { method: "POST", body: form });
-      const data = (await response.json()) as { url?: string; error?: string };
-      if (!response.ok || !data.url) throw new Error(data.error || "Upload failed");
+      const data = (await response.json().catch(() => null)) as
+        | { url?: string; error?: string }
+        | null;
+      if (!response.ok || !data?.url) throw new Error(data?.error || "Upload failed");
       onUploaded?.(data.url);
       setMessage("Image uploaded.");
     } catch (error) {
@@ -38,6 +42,28 @@ export function ImageUpload({
     } finally {
       setBusy(false);
       if (inputRef.current) inputRef.current.value = "";
+    }
+  }
+
+  async function removeLogo() {
+    if (!teamId || !window.confirm("Remove this team's logo?")) return;
+    setBusy(true);
+    setMessage("");
+    try {
+      const response = await fetch(
+        `/api/uploads?teamId=${encodeURIComponent(teamId)}`,
+        { method: "DELETE" },
+      );
+      const data = (await response.json().catch(() => null)) as
+        | { error?: string }
+        | null;
+      if (!response.ok) throw new Error(data?.error || "Could not remove logo");
+      onUploaded?.("");
+      setMessage("Logo removed.");
+    } catch (error) {
+      setMessage(error instanceof Error ? error.message : "Could not remove logo");
+    } finally {
+      setBusy(false);
     }
   }
 
@@ -53,6 +79,16 @@ export function ImageUpload({
       <button className="button secondary small" disabled={busy} onClick={() => inputRef.current?.click()} type="button">
         <Upload size={13} />{busy ? "Uploading..." : `Upload ${field}`}
       </button>
+      {teamId && hasLogo && (
+        <button
+          className="button secondary small"
+          disabled={busy}
+          onClick={() => void removeLogo()}
+          type="button"
+        >
+          <Trash2 size={13} />Remove logo
+        </button>
+      )}
       {message && <span className={message.endsWith(".") ? "form-success" : "form-error"} style={{ margin: 0 }}>{message}</span>}
     </span>
   );

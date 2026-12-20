@@ -207,7 +207,7 @@ function TeamEditor({
       </div>
       <div className="form-actions">
         <button className="button secondary small" disabled={pending}>Save team details</button>
-        <ImageUpload tournamentId={team.tournamentId} teamId={team.id} field="logo" onUploaded={onChanged} />
+        <ImageUpload tournamentId={team.tournamentId} teamId={team.id} field="logo" hasLogo={Boolean(team.logoUrl)} onUploaded={onChanged} />
         <button className="button danger small" type="button" onClick={() => void removeTeam()} disabled={pending}>Delete team</button>
       </div>
     </form>

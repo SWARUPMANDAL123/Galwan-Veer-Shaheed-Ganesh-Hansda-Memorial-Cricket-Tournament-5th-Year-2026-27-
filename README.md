@@ -52,7 +52,7 @@ The former SQLite database remains preserved at `prisma/dev.db`; its schema and 
 - Match scheduling/editing, toss and batting-first details, start/pause/resume/cancel/complete actions, manual ball-by-ball scoring, extras, wickets, undo, delivery correction, innings changes, and scorer assignments.
 - Public live-score refresh (3-second admin polling, 5-second spectator polling), automatic scorecards, points, NRR, manual points adjustments with audit entries.
 - Homepage announcements/news, sponsors, contact details, featured tournaments and featured matches.
-- Image uploads accept JPEG, PNG, GIF or WebP up to 5 MB; uploaded files use generated names and are stored under `uploads/`.
+- Team logo uploads accept JPEG, PNG, GIF or WebP up to 4 MB and are stored in Vercel Blob. Existing Neon-served logo URLs continue to work. Tournament logos and banners continue to use Neon Object Storage and accept images up to 5 MB.
 - Activity history for management and scoring changes; snapshot backup export excludes password hashes.
 
 ## Database backups
@@ -62,5 +62,6 @@ Run `npm run db:backup` to export tournament, team, player, match, scorecard, st
 ## Deployment notes
 
 - Set the pooled `DATABASE_URL`, direct `DATABASE_URL_UNPOOLED`, and `AUTH_SECRET` as Vercel secrets. Use the pooled URL for runtime and the direct URL for migrations. Use HTTPS and a trusted reverse proxy.
-- Uploaded files are stored on local disk. Production deployments must attach persistent storage shared by web instances, or replace the upload handler with a private object-storage adapter.
+- Create a Vercel Blob store and connect it to the Vercel project, then configure `BLOB_READ_WRITE_TOKEN` for Production and any Preview/Development environments that need team logo uploads. Keep the token server-side; never expose it with a `NEXT_PUBLIC_` prefix. Local development can use a development Blob store token in `.env`.
+- Team logos upload server-side to Vercel Blob and save the returned absolute URL in PostgreSQL. The existing Neon image-serving route remains available for previously saved relative URLs. Tournament logos and banners still require the Neon Object Storage `AWS_ACCESS_KEY_ID`, `AWS_SECRET_ACCESS_KEY`, and `AWS_ENDPOINT_URL_S3` settings.
 - Apply migrations during deployment with `npx prisma migrate deploy`. Do not run the seed against an existing database; configure reverse-proxy rate limiting for the login endpoint.

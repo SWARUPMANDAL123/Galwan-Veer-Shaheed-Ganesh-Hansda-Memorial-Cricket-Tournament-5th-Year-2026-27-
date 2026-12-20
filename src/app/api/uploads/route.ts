@@ -4,6 +4,7 @@ import { auth } from "@/auth";
 import { canManageTournament } from "@/lib/permissions";
 import { prisma } from "@/lib/prisma";
 import { uploadToStorage } from "@/lib/storage";
+import { uploadTeamLogo } from "@/lib/vercel-blob";
 
 export const runtime = "nodejs";
 
@@ -82,9 +83,14 @@ export async function POST(request: Request) {
     );
   }
 
-  if (file.size < 1 || file.size > 5 * 1024 * 1024) {
+  const maxSize = teamId ? 4 * 1024 * 1024 : 5 * 1024 * 1024;
+  if (file.size < 1 || file.size > maxSize) {
     return NextResponse.json(
-      { error: "Images must be 5 MB or smaller" },
+      {
+        error: teamId
+          ? "Team logos must be 4 MB or smaller"
+          : "Images must be 5 MB or smaller",
+      },
       { status: 400 },
     );
   }
@@ -107,8 +113,9 @@ export async function POST(request: Request) {
 
   const filename = `${randomUUID()}.${image.extension}`;
 
-  // Upload to Neon object storage (S3-compatible)
-  const url = await uploadToStorage(filename, bytes, file.type);
+  const url = teamId
+    ? await uploadTeamLogo(`team-logos/${teamId}/${filename}`, bytes, file.type)
+    : await uploadToStorage(filename, bytes, file.type);
 
   if (teamId) {
     await prisma.team.update({ where: { id: teamId }, data: { logoUrl: url } });
@@ -136,4 +143,34 @@ export async function POST(request: Request) {
   });
 
   return NextResponse.json({ url }, { status: 201 });
+}
+
+export async function DELETE(request: Request) {
+  const user = (await auth())?.user;
+  if (!user?.id) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+
+  const teamId = new URL(request.url).searchParams.get("teamId");
+  if (!teamId) {
+    return NextResponse.json({ error: "A team is required" }, { status: 400 });
+  }
+
+  const team = await prisma.team.findUnique({
+    where: { id: teamId },
+    select: { tournamentId: true },
+  });
+  if (!team || !(await canManageTournament(user.id, user.role, team.tournamentId))) {
+    return NextResponse.json({ error: "Forbidden" }, { status: 403 });
+  }
+
+  await prisma.team.update({ where: { id: teamId }, data: { logoUrl: null } });
+  await prisma.activityLog.create({
+    data: {
+      actorId: user.id,
+      action: "DELETE_LOGO",
+      entityType: "Team",
+      entityId: teamId,
+    },
+  });
+
+  return NextResponse.json({ ok: true });
 }
