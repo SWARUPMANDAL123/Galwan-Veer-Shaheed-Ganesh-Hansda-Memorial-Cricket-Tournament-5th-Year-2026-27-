@@ -83,6 +83,13 @@ export async function POST(request: Request) {
     );
   }
 
+  if (teamId && !process.env.BLOB_READ_WRITE_TOKEN) {
+    return NextResponse.json(
+      { error: "Team logo uploads are not configured. Set BLOB_READ_WRITE_TOKEN." },
+      { status: 503 },
+    );
+  }
+
   const maxSize = teamId ? 4 * 1024 * 1024 : 5 * 1024 * 1024;
   if (file.size < 1 || file.size > maxSize) {
     return NextResponse.json(
