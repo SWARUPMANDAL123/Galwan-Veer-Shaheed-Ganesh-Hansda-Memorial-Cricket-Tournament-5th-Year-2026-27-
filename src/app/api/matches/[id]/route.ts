@@ -3,6 +3,7 @@ import { prisma } from "@/lib/prisma";
 import { commentaryFor, scoreSummary } from "@/lib/score";
 
 type RouteContext = { params: Promise<{ id: string }> };
+const noStoreHeaders = { "Cache-Control": "no-store, no-cache, must-revalidate, max-age=0" };
 
 export async function GET(_request: Request, { params }: RouteContext) {
   const { id } = await params;
@@ -29,7 +30,12 @@ export async function GET(_request: Request, { params }: RouteContext) {
       },
     },
   });
-  if (!match || !match.tournament.published) return NextResponse.json({ error: "Match not found" }, { status: 404 });
+  if (!match || !match.tournament.published) {
+    return NextResponse.json(
+      { error: "Match not found" },
+      { status: 404, headers: noStoreHeaders },
+    );
+  }
   const innings = match.innings.map((inn) => {
     const summary = scoreSummary(inn.deliveries, match.overs);
     const batters = new Map<string, { playerId: string; name: string; runs: number; balls: number; fours: number; sixes: number; dismissal: string }>();
@@ -125,23 +131,26 @@ export async function GET(_request: Request, { params }: RouteContext) {
       })),
     };
   });
-  return NextResponse.json({
-    id: match.id,
-    status: match.status,
-    scheduledAt: match.scheduledAt,
-    venue: match.venue,
-    overs: match.overs,
-    tossWinnerId: match.tossWinnerId,
-    battingFirstId: match.battingFirstId,
-    winnerId: match.winnerId,
-    result: match.result,
-    tournament: {
-      id: match.tournament.id,
-      name: match.tournament.name,
-      slug: match.tournament.slug,
+  return NextResponse.json(
+    {
+      id: match.id,
+      status: match.status,
+      scheduledAt: match.scheduledAt,
+      venue: match.venue,
+      overs: match.overs,
+      tossWinnerId: match.tossWinnerId,
+      battingFirstId: match.battingFirstId,
+      winnerId: match.winnerId,
+      result: match.result,
+      tournament: {
+        id: match.tournament.id,
+        name: match.tournament.name,
+        slug: match.tournament.slug,
+      },
+      teamA: match.teamA,
+      teamB: match.teamB,
+      innings,
     },
-    teamA: match.teamA,
-    teamB: match.teamB,
-    innings,
-  });
+    { headers: noStoreHeaders },
+  );
 }

@@ -2,6 +2,10 @@
 
 import Image from "next/image";
 import { useEffect, useState } from "react";
+import {
+  PUBLIC_SCORE_POLL_INTERVAL_MS,
+  shouldContinuePublicScorePolling,
+} from "@/lib/live-score-polling";
 
 type MatchData = {
   id: string;
@@ -42,31 +46,52 @@ export function PublicMatchScore({ matchId }: { matchId: string }) {
 
   useEffect(() => {
     let active = true;
+    let timer: number | undefined;
+    let controller: AbortController | undefined;
+    let status: string | null = null;
+
     const load = async () => {
+      const requestController = new AbortController();
+      controller = requestController;
       try {
-        const response = await fetch(`/api/matches/${matchId}`, { cache: "no-store" });
+        const response = await fetch(`/api/matches/${matchId}`, {
+          cache: "no-store",
+          signal: requestController.signal,
+        });
         if (!response.ok) throw new Error("Unable to load match score");
         const data = (await response.json()) as MatchData;
         if (active) {
+          status = data.status;
           setMatch(data);
           setError("");
         }
       } catch {
-        if (active) setError("The live score could not be loaded. Please refresh the page.");
+        if (active && !requestController.signal.aborted) {
+          setError("The live score could not be loaded. Retrying automatically.");
+        }
+      } finally {
+        if (active && shouldContinuePublicScorePolling(status)) {
+          timer = window.setTimeout(
+            () => void load(),
+            PUBLIC_SCORE_POLL_INTERVAL_MS,
+          );
+        }
       }
     };
+
     void load();
-    const timer = window.setInterval(() => {
-      if (match?.status === "LIVE") void load();
-    }, 5000);
     return () => {
       active = false;
-      window.clearInterval(timer);
+      if (timer !== undefined) window.clearTimeout(timer);
+      controller?.abort();
     };
-  }, [matchId, match?.status]);
+  }, [matchId]);
 
-  if (error) return <div className="card form-error" role="alert">{error}</div>;
-  if (!match) return <div className="card empty">Loading scorecard…</div>;
+  if (!match) {
+    return error
+      ? <div className="card form-error" role="alert">{error}</div>
+      : <div className="card empty">Loading scorecard…</div>;
+  }
   const latest = match.innings[match.innings.length - 1];
   const firstInnings = match.innings[0];
   const target = match.innings.length > 1 ? firstInnings.runs + 1 : null;
@@ -84,6 +109,7 @@ export function PublicMatchScore({ matchId }: { matchId: string }) {
 
   return (
     <div className="scorecard">
+      {error && <div className="card form-error" role="alert">{error}</div>}
       <header className="scorecard-hero" id="summary">
         <div className="scorecard-kicker"><span>{match.tournament.name}</span><span className={`pill ${match.status === "LIVE" ? "live" : ""}`}>{match.status.toLowerCase()}</span></div>
         <div className="scorecard-teams">

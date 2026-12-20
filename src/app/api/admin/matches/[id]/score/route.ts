@@ -147,6 +147,18 @@ export async function POST(request: Request, { params }: RouteContext) {
 
   try {
     const result = await prisma.$transaction(async (tx) => {
+      const logAndReturn = async <T>(value: T) => {
+        await tx.activityLog.create({
+          data: {
+            actorId: user.id,
+            action: `SCORING_${action.action.toUpperCase()}`,
+            entityType: "Match",
+            entityId: matchId,
+          },
+        });
+        return value;
+      };
+
       // Lock the match row for the entire transaction so concurrent scoring
       // requests are serialised. This prevents duplicate sequence numbers,
       // duplicate innings, and inconsistent scorecards.
@@ -227,14 +239,14 @@ export async function POST(request: Request, { params }: RouteContext) {
         if (checks.some((row) => !row)) {
           throw new Error("Selected player does not belong to the correct team");
         }
-        return tx.innings.update({
+        return logAndReturn(await tx.innings.update({
           where: { id: innings.id },
           data: {
             strikerId: action.strikerId,
             nonStrikerId: action.nonStrikerId,
             bowlerId: action.bowlerId,
           },
-        });
+        }));
       }
 
       // Fetch deliveries with the lock already held on the match row
@@ -248,7 +260,7 @@ export async function POST(request: Request, { params }: RouteContext) {
         const last = deliveries[deliveries.length - 1];
         if (!last) throw new Error("There are no deliveries to undo");
         await tx.delivery.delete({ where: { id: last.id } });
-        return tx.innings.update({
+        return logAndReturn(await tx.innings.update({
           where: { id: innings.id },
           data: {
             strikerId: last.batterId,
@@ -256,7 +268,7 @@ export async function POST(request: Request, { params }: RouteContext) {
             bowlerId: last.bowlerId,
             status: InningsStatus.IN_PROGRESS,
           },
-        });
+        }));
       }
 
       // ---- edit action ---------------------------------------------------
@@ -293,7 +305,7 @@ export async function POST(request: Request, { params }: RouteContext) {
         });
         const amended = deliveries.map((d) => (d.id === updated.id ? updated : d));
         const summary = scoreSummary(amended, matchRow.overs);
-        return tx.innings.update({
+        return logAndReturn(await tx.innings.update({
           where: { id: innings.id },
           data: {
             status:
@@ -301,7 +313,7 @@ export async function POST(request: Request, { params }: RouteContext) {
                 ? InningsStatus.COMPLETED
                 : InningsStatus.IN_PROGRESS,
           },
-        });
+        }));
       }
 
       // ---- end_innings action --------------------------------------------
@@ -319,7 +331,7 @@ export async function POST(request: Request, { params }: RouteContext) {
           summaryBefore.runs,
           summaryBefore.wickets,
         );
-        return closed;
+        return logAndReturn(closed);
       }
 
       // ---- delivery action -----------------------------------------------
@@ -420,17 +432,9 @@ export async function POST(request: Request, { params }: RouteContext) {
           summary.wickets,
         );
       }
-      return updatedInnings;
+      return logAndReturn(updatedInnings);
     });
 
-    await prisma.activityLog.create({
-      data: {
-        actorId: user.id,
-        action: `SCORING_${action.action.toUpperCase()}`,
-        entityType: "Match",
-        entityId: matchId,
-      },
-    });
     return NextResponse.json({ ok: true, result });
   } catch (error) {
     const err = error as Error & { status?: number };

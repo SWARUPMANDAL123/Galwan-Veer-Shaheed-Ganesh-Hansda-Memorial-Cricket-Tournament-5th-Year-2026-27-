@@ -41,6 +41,22 @@ test("score summary separates legal balls from wides and no-balls", () => {
   assert.equal(summary.extras, 4);
 });
 
+test("successive one-run scoring actions update the innings total", () => {
+  const firstDelivery = delivery(1, { batterRuns: 1 });
+  assert.equal(scoreSummary([firstDelivery], 20).runs, 1);
+
+  const consecutiveDeliveries = [
+    firstDelivery,
+    delivery(2, { batterRuns: 1 }),
+    delivery(3, { batterRuns: 1 }),
+  ];
+  const summary = scoreSummary(consecutiveDeliveries, 20);
+
+  assert.equal(summary.runs, 3);
+  assert.equal(summary.legalBalls, 3);
+  assert.equal(summary.overs, "0.3");
+});
+
 test("all-out run rate uses the full innings allocation", () => {
   const deliveries = Array.from({ length: 10 }, (_, index) =>
     delivery(index + 1, { batterRuns: index === 0 ? 18 : 0, isWicket: true }),
